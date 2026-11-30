@@ -6,7 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { FiFolder } from 'react-icons/fi';
 import { useQueryClient } from '@tanstack/react-query';
 import { fetchFoldersHelper } from '@/lib/api/files';
-import { useDownloadDestination, useDownloadsDispatch } from '@/lib/redux/hooks';
+import { useDownloadDestination, useDownloadsDispatch, useDownloadsState } from '@/lib/redux/hooks';
 import { useTranslation } from '@/components/LanguageProvider';
 
 const MoveModal = lazy(() => import('@/components/files/MoveModal'));
@@ -15,8 +15,9 @@ const MoveModal = lazy(() => import('@/components/files/MoveModal'));
  * Destination folder field for the downloads page.
  *
  * The value is the shared Redux `downloads.destinationPath`, so both panels on
- * the page show the same folder and the last one picked survives navigating
- * away. Browsing reuses MoveModal — the same folder browser the file list uses
+ * the page show the same folder. It is saved to the account by
+ * useDownloadDestinationSync (mounted by the page), so it survives reloads.
+ * Browsing reuses MoveModal — the same folder browser the file list uses
  * for moves — while the text input stays editable, since a folder that does not
  * exist yet can only be entered by typing it.
  */
@@ -31,14 +32,17 @@ export default function DestinationPicker({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const destinationPath = useDownloadDestination();
+  const { hydrated } = useDownloadsState();
   const { setDestinationPath } = useDownloadsDispatch();
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  // Seed from the browsed folder only while nothing has been chosen yet.
+  // Seed from the browsed folder only while nothing has been chosen yet — and
+  // only after the account's saved destination has loaded, so it can't be
+  // pre-empted by the seed.
   useEffect(() => {
-    if (currentPath && !destinationPath) setDestinationPath(currentPath);
+    if (hydrated && currentPath && !destinationPath) setDestinationPath(currentPath);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPath]);
+  }, [currentPath, hydrated]);
 
   // Cached per folder, so re-opening the picker on a path already visited
   // renders from cache instead of refetching.

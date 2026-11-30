@@ -7,6 +7,7 @@ import { FiPause, FiPlay, FiTrash2, FiCheckCircle, FiX } from 'react-icons/fi';
 import TorrentDownloadComponent from '@/components/files/TorrentDownloadComponent';
 import TorrentSearchPanel from '@/components/files/TorrentSearchPanel';
 import { useActiveDownloads } from '@/hooks/useActiveDownloads';
+import { useDownloadDestinationSync } from '@/hooks/useDownloadDestinationSync';
 import { useGetDownloads, useClearCompleted } from '@/lib/api/downloads';
 import { useNotifications } from '@/contexts/NotificationsContext';
 import { useTranslation } from '@/components/LanguageProvider';
@@ -26,6 +27,8 @@ export default function DownloadsPage() {
   const { t } = useTranslation();
   const clearCompletedMutation = useClearCompleted();
   const [actionLoading, setActionLoading] = useState(null); // gid of item currently being acted on
+  // Load the destination folder saved on the account and save changes back.
+  useDownloadDestinationSync();
 
   // Transfers in flight and finished history are listed separately: a finished
   // download has no progress to watch, only a name to keep or dismiss.
