@@ -374,7 +374,6 @@ export function VideoPlayer({ file, getFileUrl, currentPath, shareToken, sharePa
   // While playing, the badge and CC button fade out unless hovered.
   const [playing, setPlaying] = useState(false);
   const pollRef = useRef(null);
-  const triggeredRef = useRef(false);
   const mountedRef = useRef(true);
   const videoRef = useRef(null);
   const hlsRef = useRef(null);
@@ -642,19 +641,26 @@ export function VideoPlayer({ file, getFileUrl, currentPath, shareToken, sharePa
     [mediaApiUrl, shareToken, targetPath],
   );
 
+  // Ask the stream route to start the transcode. One request at a time, but
+  // not once per mount: a job can disappear while the player is open (server
+  // restart, cancelled from the jobs panel, stopped while idle), and only the
+  // stream route starts one — the status poll just reads 'pending' again.
+  // Asking again is idempotent server-side for a job that is still there.
   const triggerTranscode = useCallback(() => {
-    if (triggeredRef.current) return;
-    triggeredRef.current = true;
+    if (triggerAbortRef.current) return;
     const ac = new AbortController();
     triggerAbortRef.current = ac;
     // Must carry the same HEVC capability as the status poll: the two have to
     // agree on which rendition this viewer gets.
-    fetch(withHevcSupport(streamUrl), { signal: ac.signal }).catch(() => {});
+    fetch(withHevcSupport(streamUrl), { signal: ac.signal })
+      .catch(() => {})
+      .finally(() => {
+        if (triggerAbortRef.current === ac) triggerAbortRef.current = null;
+      });
   }, [streamUrl]);
 
   useEffect(() => {
     mountedRef.current = true;
-    triggeredRef.current = false;
 
     const ac = new AbortController();
     let debounceTimer = null;
@@ -667,7 +673,7 @@ export function VideoPlayer({ file, getFileUrl, currentPath, shareToken, sharePa
       const s = await checkStatus(ac.signal);
       if (ac.signal.aborted) return;
       if (s === 'pending' || s === 'transcoding') {
-        triggerTranscode();
+        if (s === 'pending') triggerTranscode();
         pollRef.current = setTimeout(poll, pollDelay);
         pollDelay = Math.min(pollDelay * 2, 3000);
       } else if (s === null) {
@@ -701,8 +707,7 @@ export function VideoPlayer({ file, getFileUrl, currentPath, shareToken, sharePa
     setProgress(0);
     setQueuePosition(0);
     setHlsUrl(null);
-    triggeredRef.current = false;
-    checkStatus();
+    checkStatus().then((s) => s === 'pending' && triggerTranscode());
   };
 
   // One player for every playable state; only the source, badge and the
