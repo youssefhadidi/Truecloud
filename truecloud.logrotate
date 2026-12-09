@@ -1,0 +1,21 @@
+# Managed by Truecloud: copied to /etc/logrotate.d/truecloud on every start
+# (lib/logrotateConfig.mjs), so edits there are overwritten. To manage that
+# file yourself, delete this line from it and Truecloud will leave it alone.
+#
+# Rotation for the logs truecloud.service appends to.
+# Check: sudo logrotate --debug /etc/logrotate.d/truecloud
+#
+# copytruncate, not create: systemd holds output.log / error.log open in
+# append mode for the life of the service, so a moved file would keep
+# receiving the writes. Truncating in place is what the live log viewer
+# (lib/logStreamManager.js) expects, too.
+/var/log/truecloud/*.log {
+    weekly
+    maxsize 50M
+    rotate 4
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}

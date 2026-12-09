@@ -71,6 +71,11 @@ export async function POST(req) {
     const child = spawn(process.execPath, [workerPath], {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     });
+    // Nobody is waiting on a cache run: let it yield the CPU to the web UI,
+    // SMB and on-demand thumbnails. The ffmpeg / gs / vips it starts inherit
+    // this priority.
+    const { lowerPriority, NICE_BACKGROUND } = await import('@/lib/processPriority.mjs');
+    lowerPriority(child, NICE_BACKGROUND);
 
     // Store child process reference globally so it can be killed later
     global.cacheGenerationChild = child;

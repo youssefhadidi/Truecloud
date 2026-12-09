@@ -30,6 +30,9 @@ export async function POST(req) {
     rebuildProcess = spawn(nodeBin, [workerPath], {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    // A full tree walk nobody is waiting on: yield the CPU to everything else.
+    const { lowerPriority, NICE_BACKGROUND } = await import('@/lib/processPriority.mjs');
+    lowerPriority(rebuildProcess, NICE_BACKGROUND);
 
     // Track progress via stdout JSON lines (IPC not reliable when parent is bun)
     let stdoutBuffer = '';

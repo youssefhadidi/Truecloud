@@ -88,6 +88,7 @@ export async function POST(req) {
       powertop: 'powertop',
       cpupower: 'linux-cpupower',
       smartmontools: 'smartmontools',
+      logrotate: 'logrotate',
       'claude code': '@anthropic-ai/claude-code',
     };
 

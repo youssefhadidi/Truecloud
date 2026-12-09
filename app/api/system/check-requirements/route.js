@@ -254,6 +254,15 @@ const REQUIRED_PROGRAMS = [
     installCommand: 'sudo apt-get install -y linux-cpupower',
   },
   {
+    // Truecloud installs its own config (/etc/logrotate.d/truecloud) at
+    // startup; this is the program that acts on it.
+    name: 'logrotate',
+    command: 'logrotate',
+    description: 'Rotates the service logs in /var/log/truecloud so they do not grow forever',
+    installable: true,
+    installCommand: 'sudo apt-get install -y logrotate',
+  },
+  {
     name: 'smartmontools',
     command: 'smartctl',
     description: 'Reads SMART data — required for per-disk temperatures',

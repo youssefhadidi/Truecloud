@@ -477,6 +477,10 @@ ensureSqliteRollbackJournal().then(() => loadEsModules()).then(() => {
     // Start USB drive watcher (Linux only; no-op elsewhere)
     import('./lib/usbManager.js').then(({ startUsbManager }) => startUsbManager());
 
+    // Keep /etc/logrotate.d/truecloud in step with the repo's copy, so the
+    // service logs are rotated on every instance (Linux only)
+    import('./lib/logrotateConfig.mjs').then(({ ensureLogrotateConfig }) => ensureLogrotateConfig());
+
     // Auto-start Minecraft servers that have autoStart = true
     import('./lib/minecraft.js').then(async ({ spawnServer }) => {
       try {

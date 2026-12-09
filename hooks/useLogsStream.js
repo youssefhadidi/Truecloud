@@ -11,6 +11,10 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
  * by appending each delta. The server only polls the log file while at least
  * one client is subscribed, so unmounting this hook stops the poll.
  */
+// Scrollback kept in the browser. Unbounded, a panel left open grew forever:
+// every line is a DOM node, and each update copied the whole array.
+const MAX_LINES = 5000;
+
 export function useLogsStream() {
   const [logs, setLogs] = useState([]);
   const [error, setError] = useState(null);
@@ -21,7 +25,10 @@ export function useLogsStream() {
       try {
         const { newLines } = message.payload;
         if (newLines && Array.isArray(newLines)) {
-          setLogs((prev) => [...prev, ...newLines]);
+          setLogs((prev) => {
+            const next = prev.concat(newLines);
+            return next.length > MAX_LINES ? next.slice(-MAX_LINES) : next;
+          });
         }
       } catch (err) {
         setError('Error processing log message');
