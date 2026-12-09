@@ -127,9 +127,13 @@ global.cacheGenerationStatus = {
  * - type: 'file-change' for file CRUD operations
  */
 const broadcastMessage = (message) => {
+  if (wsClients.size === 0) return;
+  // Serialized once, not once per client: torrent progress alone comes
+  // through here several times a second.
+  const frame = JSON.stringify(message);
   wsClients.forEach((client) => {
     if (client.readyState === 1) { // 1 = OPEN
-      client.send(JSON.stringify(message));
+      client.send(frame);
     }
   });
 };
