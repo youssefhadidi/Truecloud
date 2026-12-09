@@ -13,6 +13,7 @@ import { IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, PDF_EXTENSIONS } from '@/lib/extens
 import { thumbnailCache } from '@/lib/thumbnailCache';
 import { isUploadTempName } from '@/lib/uploadTemp';
 import { thumbnailKey } from '@/lib/thumbnailKey.mjs';
+import { withThumbnailRevision } from '@/lib/thumbnailRevision.mjs';
 import { buildValidators, evaluateConditional, mediaCacheControl } from '@/lib/httpRange';
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './uploads';
@@ -102,6 +103,9 @@ export async function GET(req, { params }) {
     // Validators describe the source file: the thumbnail changes exactly when
     // it does. Answering the revalidation here skips everything below.
     const validators = buildValidators(fileStats);
+    // Video thumbnails also carry their generation revision, so a browser
+    // revalidating one made before it changed gets the new image, not a 304.
+    validators.etag = withThumbnailRevision(validators.etag, fileId);
     const cacheHeaders = {
       ETag: validators.etag,
       'Last-Modified': validators.lastModified,

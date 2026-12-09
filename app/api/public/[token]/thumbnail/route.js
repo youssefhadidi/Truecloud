@@ -12,6 +12,7 @@ import { IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, PDF_EXTENSIONS } from '@/lib/extens
 import { thumbnailCache } from '@/lib/thumbnailCache';
 import { isUploadTempName } from '@/lib/uploadTemp';
 import { thumbnailKey } from '@/lib/thumbnailKey.mjs';
+import { withThumbnailRevision } from '@/lib/thumbnailRevision.mjs';
 import { buildValidators, evaluateConditional, mediaCacheControl } from '@/lib/httpRange';
 import { isCachePath, CACHE_PATH_ERROR } from '@/lib/cachePaths.mjs';
 
@@ -116,6 +117,9 @@ export async function GET(req, { params }) {
     }
 
     const validators = buildValidators(fileStats);
+    // Video thumbnails also carry their generation revision, so a browser
+    // revalidating one made before it changed gets the new image, not a 304.
+    validators.etag = withThumbnailRevision(validators.etag, fileName);
     const cacheHeaders = share.privateUploads
       ? { 'Cache-Control': 'private, no-store' }
       : { ETag: validators.etag, 'Last-Modified': validators.lastModified, 'Cache-Control': mediaCacheControl(url) };
