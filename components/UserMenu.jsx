@@ -14,7 +14,7 @@ import { useTranslation } from '@/components/LanguageProvider';
 import { useLogout } from '@/hooks/useLogout';
 import Badge from '@/components/ui/Badge';
 import Divider from '@/components/ui/Divider';
-import Toggle from '@/components/ui/Toggle';
+import ThemeSwitch from '@/components/ui/ThemeSwitch';
 
 function MenuItem({ icon: Icon, label, onClick, danger, right }) {
   return (
@@ -59,7 +59,7 @@ export default function UserMenu({ email, isAdmin = false }) {
   const router = useRouter();
   const pathname = usePathname();
   const { settings, lockNow } = useSessionLock();
-  const { theme, toggle } = useTheme();
+  const { theme } = useTheme();
   const { t } = useTranslation();
   const logout = useLogout();
 
@@ -171,12 +171,21 @@ export default function UserMenu({ email, isAdmin = false }) {
             <MenuItem icon={FiTrash2}    label={t('shell.trash')}     onClick={() => go('/files/list?path=trash')} />
             <Divider />
             <MenuItem icon={FiSettings} label={t('shell.accountSettings')} onClick={() => go('/account')} />
-            <MenuItem
-              icon={theme === 'dark' ? FiMoon : FiSun}
-              label={theme === 'dark' ? t('shell.darkMode') : t('shell.lightMode')}
-              onClick={() => toggle()}
-              right={<Toggle value={theme === 'dark'} onChange={() => toggle()} />}
-            />
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '6px 16px',
+                fontSize: 13,
+                fontWeight: 500,
+                color: 'var(--text)',
+              }}
+            >
+              {theme === 'dark' ? <FiMoon size={14} color="var(--text-2)" /> : <FiSun size={14} color="var(--text-2)" />}
+              <span style={{ flex: 1, textAlign: 'left' }}>{t('shell.theme')}</span>
+              <ThemeSwitch size="sm" />
+            </div>
             {settings?.sessionLockEnabled && (
               <MenuItem icon={FiLock} label={t('shell.lockNow')} onClick={() => { lockNow(); close(); }} />
             )}
