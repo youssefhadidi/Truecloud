@@ -4,7 +4,7 @@
 
 import { useState, useEffect } from 'react';
 import { useSessionLock } from '@/contexts/SessionLockContext';
-import { FiLock, FiCheckCircle, FiAlertCircle, FiKey, FiSun, FiMoon, FiGlobe, FiRepeat } from 'react-icons/fi';
+import { FiLock, FiCheckCircle, FiAlertCircle, FiKey, FiSun, FiMoon, FiGlobe } from 'react-icons/fi';
 import axios from '@/lib/axiosConfig';
 import Card, { PageHeader } from '@/components/ui/Card';
 import Field from '@/components/ui/Field';
@@ -306,21 +306,6 @@ export default function AccountPage() {
                   <option key={code} value={code}>{LANG_LABELS[code] || code}</option>
                 ))}
               </select>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderTop: '1px solid var(--border)', paddingTop: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <FiRepeat size={16} color="var(--text-2)" />
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{t('account.preferences.app')}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-3)' }}>{t('account.preferences.appHint')}</div>
-                </div>
-              </div>
-              {/* Full navigation (not router.push) so the request goes through
-                  proxy.js, which sets the app-choice cookie and redirects. */}
-              <Btn variant="outline" size="md" onClick={() => { window.location.href = '/?app=legacy'; }}>
-                {t('account.preferences.switchToLegacy')}
-              </Btn>
             </div>
           </div>
         </Card>
