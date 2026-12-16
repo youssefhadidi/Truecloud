@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import { FiX, FiDownload, FiTrash2, FiChevronLeft, FiChevronRight, FiMaximize2, FiMinimize2, FiMessageSquare } from 'react-icons/fi';
 import Confirm from '@/components/Confirm';
 import { getFileType } from '@/lib/getFileType';
-import { formatFileSize } from '@/lib/clientFileUtils';
+import { fileDir, formatFileSize } from '@/lib/clientFileUtils';
 import { useShareOrDownload } from '@/hooks/useShareOrDownload';
 import { appendFolderPinToUrl } from '@/lib/folderPinStore';
 import { fileVersion } from '@/lib/api/files';
@@ -124,8 +124,10 @@ function UnsupportedViewer({ file, getFileUrl }) {
   );
 }
 
-function MediaViewer({ viewerFile, viewableFiles, currentPath, onClose, onNavigate, onSelectFile, onDelete, shareToken, sharePassword, singleFileShare = false }) {
+function MediaViewer({ viewerFile, viewableFiles, currentPath: listPath, onClose, onNavigate, onSelectFile, onDelete, shareToken, sharePassword, singleFileShare = false }) {
   const { t } = useTranslation();
+  // Folder of the open file; the others in the list may sit elsewhere
+  const currentPath = fileDir(viewerFile, listPath);
   const [contextMenu, setContextMenu] = useState(null);
   const [aiOpen, setAiOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -168,6 +170,8 @@ function MediaViewer({ viewerFile, viewableFiles, currentPath, onClose, onNaviga
 
   const getFileUrl = useCallback(
     (file, type) => {
+      const currentPath = fileDir(file, listPath);
+
       // Public share branch
       if (shareToken) {
         const params = new URLSearchParams();
@@ -217,7 +221,7 @@ function MediaViewer({ viewerFile, viewableFiles, currentPath, onClose, onNaviga
         targetPath,
       );
     },
-    [shareToken, sharePassword, currentPath],
+    [shareToken, sharePassword, listPath],
   );
 
   // Warm the cache for the neighbouring images so stepping through a folder
@@ -537,7 +541,7 @@ function MediaViewer({ viewerFile, viewableFiles, currentPath, onClose, onNaviga
         <ThumbnailStrip
           files={viewableFiles}
           activeId={viewerFile.id}
-          currentPath={currentPath}
+          currentPath={listPath}
           shareToken={shareToken}
           sharePassword={sharePassword}
           onSelect={onSelectFile}

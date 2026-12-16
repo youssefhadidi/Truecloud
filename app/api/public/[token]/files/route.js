@@ -3,16 +3,19 @@
 import { NextResponse } from 'next/server';
 import {
   verifyShare, validateSharePath, clientIpFromHeaders,
-  readShareEmail, authorizePrivatePath, privateAccessErrorBody, isShareRoot, getOwnedNames, isWithinShare,
+  readShareEmail, authorizePrivatePath, privateAccessErrorBody, isShareRoot, getOwnedNames, isWithinShare, shareInnerPath,
 } from '@/lib/shareAuth';
 import { readdir, stat, lstat } from 'fs/promises';
 import { join } from 'node:path';
 import { isUploadTempName } from '@/lib/uploadTemp';
 import { isCachePath, CACHE_PATH_ERROR } from '@/lib/cachePaths.mjs';
+import { isShareType } from '@/lib/shareTypes.mjs';
+import { listShareFilesByType } from '@/lib/shareTypeListing.mjs';
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './uploads';
 
-// GET - List files in a shared directory
+// GET - List files in a shared directory. With ?type= (see lib/shareTypes.mjs),
+// list the files of that type in the directory and all its subfolders instead.
 export async function GET(req, { params }) {
   try {
     const { token } = await params;
@@ -44,6 +47,10 @@ export async function GET(req, { params }) {
     // Get optional subPath for navigating within the shared directory
     const url = new URL(req.url);
     const subPath = url.searchParams.get('path') || '';
+    const type = url.searchParams.get('type');
+    if (type && !isShareType(type)) {
+      return NextResponse.json({ error: 'Invalid type' }, { status: 400 });
+    }
 
     // Validate the path is within share scope
     const pathCheck = validateSharePath(share, subPath);
@@ -68,6 +75,24 @@ export async function GET(req, { params }) {
     // A cache dir configured under UPLOAD_DIR is never share-browsable
     if (isCachePath(targetDir)) {
       return NextResponse.json({ error: CACHE_PATH_ERROR }, { status: 403 });
+    }
+
+    if (type) {
+      // At the root of a private-uploads share, only search this visitor's entries
+      const topNames = share.privateUploads && isShareRoot(subPath) ? await getOwnedNames(share.id, email) : null;
+      try {
+        const { files, truncated } = await listShareFilesByType(
+          targetDir, shareInnerPath(share, pathCheck.fullPath), type, { topNames, signal: req.signal },
+        );
+        return NextResponse.json({ files, truncated, currentPath: subPath, shareName: share.fileName });
+      } catch (err) {
+        // The visitor moved on to another filter or closed the page
+        if (req.signal?.aborted) return new NextResponse(null, { status: 499 });
+        if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR') {
+          return NextResponse.json({ error: 'Directory not found' }, { status: 404 });
+        }
+        throw err;
+      }
     }
 
     // Read files from filesystem

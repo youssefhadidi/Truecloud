@@ -9,7 +9,7 @@ import {
   FiPlay, FiMusic, FiFileText, FiPackage, FiCheck,
 } from 'react-icons/fi';
 import { isViewableFile } from '@/lib/getFileType';
-import { isImage, isVideo, isPdf, isAudio, isXlsx, is3dFile, isText } from '@/lib/clientFileUtils';
+import { isImage, isVideo, isPdf, isAudio, isXlsx, is3dFile, isText, fileDir } from '@/lib/clientFileUtils';
 import { fileKind, ftClass } from '@/components/files/fileKindUtils';
 import { getShareThumbnailUrl, fileVersion } from '@/lib/api/files';
 import { useTranslation } from '@/components/LanguageProvider';
@@ -218,7 +218,7 @@ const GridItem = memo(
               const shift = e.shiftKey;
               if (ctrl || shift) { e.preventDefault(); onToggleSelect?.(item, { ctrl, shift }); return; }
               if (selectionMode) { onToggleSelect?.(item); return; }
-              if (isDeletingFile || isRenamingFile || shouldShowActions(item.name)) return;
+              if (isDeletingFile || isRenamingFile || shouldShowActions(item.id)) return;
               onFileClick(item);
             }}
             onContextMenu={(e) => onContextMenu?.(e, item)}
@@ -398,7 +398,7 @@ const GridItem = memo(
                 }
               }}
             >
-              {processingFile === item.name && (
+              {processingFile === item.id && (
                 <div
                   style={{
                     position: 'absolute',
@@ -428,7 +428,7 @@ const GridItem = memo(
                   token={token}
                   fileName={item.name}
                   version={fileVersion(item)}
-                  currentSubPath={currentSubPath}
+                  currentSubPath={fileDir(item, currentSubPath)}
                   submittedPassword={submittedPassword}
                   isVideoFile={isVideo(item.name)}
                 />
@@ -446,8 +446,9 @@ const GridItem = memo(
               >
                 {item.name}
               </div>
-              <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 'auto' }}>
+              <div className="tc-truncate" title={item.dir || undefined} style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 'auto' }}>
                 {item.isDirectory ? t('fileItem.folder') : formatFileSize(item.size)}
+                {item.dir && ` · ${item.dir}`}
               </div>
             </div>
           </div>
@@ -477,7 +478,7 @@ const GridItem = memo(
                 <button
                   onClick={(e) => { e.stopPropagation(); onOpenMediaViewer(item); }}
                   title={t('menu.view')}
-                  disabled={processingFile === item.name}
+                  disabled={processingFile === item.id}
                   style={iconBtnStyle('var(--accent)')}
                 >
                   {is3dFile(item.name) ? <FiBox size={14} />
@@ -493,7 +494,7 @@ const GridItem = memo(
                 <button
                   onClick={(e) => { e.stopPropagation(); onInitiateRename(item); }}
                   title={t('common.rename')}
-                  disabled={processingFile === item.name}
+                  disabled={processingFile === item.id}
                   style={iconBtnStyle('var(--accent)')}
                 >
                   <FiEdit size={14} />
@@ -502,7 +503,7 @@ const GridItem = memo(
               <button
                 onClick={(e) => { e.stopPropagation(); onDownload(item); }}
                 title={t('common.download')}
-                disabled={processingFile === item.name}
+                disabled={processingFile === item.id}
                 style={iconBtnStyle('var(--accent)')}
               >
                 <FiDownload size={14} />
@@ -511,7 +512,7 @@ const GridItem = memo(
                 <button
                   onClick={(e) => { e.stopPropagation(); onInitiateDelete(item); }}
                   title={t('common.delete')}
-                  disabled={processingFile === item.name}
+                  disabled={processingFile === item.id}
                   style={iconBtnStyle('var(--danger)')}
                 >
                   <FiTrash2 size={14} />
@@ -548,6 +549,7 @@ function ShareGrid({
   onInitiateRename,
   onInitiateDelete,
   onOpenMediaViewer,
+  onOpenLocation,
   formatFileSize,
   selectionMode,
   selectedFiles,
@@ -567,7 +569,7 @@ function ShareGrid({
   }, [showingActionsFor]);
 
   const handleTouchStart = useCallback((item) => {
-    longPressTimerRef.current = setTimeout(() => setShowingActionsFor(item.name), 500);
+    longPressTimerRef.current = setTimeout(() => setShowingActionsFor(item.id), 500);
   }, []);
   const handleTouchEnd = useCallback(() => {
     if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
@@ -577,9 +579,9 @@ function ShareGrid({
   }, []);
 
   const shouldShowActions = useCallback(
-    (itemName) => {
-      if (deletingFile?.name || renamingFile?.name) return false;
-      return showingActionsFor === itemName;
+    (itemId) => {
+      if (deletingFile || renamingFile) return false;
+      return showingActionsFor === itemId;
     },
     [deletingFile, renamingFile, showingActionsFor],
   );
@@ -605,8 +607,8 @@ function ShareGrid({
           currentSubPath={currentSubPath}
           submittedPassword={submittedPassword}
           allowEditing={allowEditing}
-          isDeletingFile={deletingFile?.name === item.name}
-          isRenamingFile={renamingFile?.name === item.name}
+          isDeletingFile={deletingFile?.id === item.id}
+          isRenamingFile={renamingFile?.id === item.id}
           newFileName={newFileName}
           onNewFileNameChange={onNewFileNameChange}
           onCancelRename={onCancelRename}
@@ -622,7 +624,7 @@ function ShareGrid({
           onOpenMediaViewer={onOpenMediaViewer}
           formatFileSize={formatFileSize}
           selectionMode={selectionMode}
-          isSelected={!!selectedFiles?.has(item.name)}
+          isSelected={!!selectedFiles?.has(item.id)}
           onToggleSelect={onToggleSelect}
           shouldShowActions={shouldShowActions}
           onTouchStart={handleTouchStart}
@@ -642,7 +644,7 @@ function ShareGrid({
     ],
   );
 
-  const activeItem = showingActionsFor ? files.find((i) => i.name === showingActionsFor) : null;
+  const activeItem = showingActionsFor ? files.find((i) => i.id === showingActionsFor) : null;
   const activeKind = activeItem ? fileKind(activeItem) : null;
 
   return (
@@ -709,6 +711,11 @@ function ShareGrid({
               <button onClick={() => { setShowingActionsFor(null); onOpenMediaViewer(activeItem); }} style={sheetRowStyle()}>
                 {is3dFile(activeItem.name) ? <FiBox size={18} /> : isVideo(activeItem.name) ? <FiVideo size={18} /> : isImage(activeItem.name) ? <FiImage size={18} /> : isAudio(activeItem.name) ? <FiMusic size={18} /> : <FiFileText size={18} />}
                 <span>{t('menu.view')}</span>
+              </button>
+            )}
+            {onOpenLocation && (
+              <button onClick={() => { setShowingActionsFor(null); onOpenLocation(activeItem); }} style={sheetRowStyle()}>
+                <FiFolder size={18} /><span>{t('likedPage.openFolder')}</span>
               </button>
             )}
             {allowEditing && (

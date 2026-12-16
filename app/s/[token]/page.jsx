@@ -2,17 +2,19 @@
 
 'use client';
 
-import { use, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { use, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   FiLock, FiFile, FiFolder, FiUpload, FiDownload, FiGrid, FiList,
   FiHome, FiChevronRight, FiCheckSquare, FiSquare, FiTrash2, FiMail, FiEye,
+  FiImage, FiVideo, FiMusic, FiFileText, FiBox, FiPackage, FiPlayCircle,
 } from 'react-icons/fi';
 import { useSharePage } from '@/hooks/useSharePage';
 import { useShareOperations } from '@/hooks/useShareOperations';
-import { formatFileSize } from '@/lib/clientFileUtils';
+import { fileDir, formatFileSize } from '@/lib/clientFileUtils';
 import { isViewableFile } from '@/lib/getFileType';
+import { SHARE_TYPES } from '@/lib/shareTypes.mjs';
 import {
-  useShare, useShareFiles, useDeleteShareFile, useIdentifyShare, useClearShareIdentity,
+  useShare, useShareFiles, useShareFilesByType, useDeleteShareFile, useIdentifyShare, useClearShareIdentity,
 } from '@/lib/api/publicShares';
 import Btn from '@/components/ui/Btn';
 import IconBtn from '@/components/ui/IconBtn';
@@ -44,13 +46,81 @@ function EmptyState({ label }) {
   );
 }
 
+const NO_FILES = [];
+
+const TYPE_ICONS = {
+  media: FiPlayCircle,
+  image: FiImage,
+  video: FiVideo,
+  audio: FiMusic,
+  document: FiFileText,
+  '3d': FiBox,
+  archive: FiPackage,
+};
+
+/** Switches between browsing folders ('') and one type of file across all subfolders. */
+function TypeFilter({ value, onChange }) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="group"
+      aria-label={t('sharePage.filterLabel')}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        padding: '8px 16px',
+        flexShrink: 0,
+        overflowX: 'auto',
+        background: 'var(--surface)',
+        borderBottom: '1px solid var(--border)',
+      }}
+    >
+      {['', ...SHARE_TYPES].map((type) => {
+        const Icon = type ? TYPE_ICONS[type] : FiFolder;
+        const active = value === type;
+        return (
+          <button
+            key={type}
+            type="button"
+            aria-pressed={active}
+            title={type ? t('sharePage.filterHint') : undefined}
+            onClick={() => onChange(type)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              flexShrink: 0,
+              height: 28,
+              padding: '0 12px',
+              fontSize: 12,
+              fontWeight: 500,
+              fontFamily: 'inherit',
+              whiteSpace: 'nowrap',
+              borderRadius: 99,
+              border: `1px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
+              background: active ? 'var(--accent)' : 'var(--surface)',
+              color: active ? '#fff' : 'var(--text-2)',
+              cursor: 'pointer',
+              transition: 'all 120ms',
+            }}
+          >
+            <Icon size={13} />
+            {t(`sharePage.types.${type || 'folders'}`)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function SharePage({ params }) {
   const { token } = use(params);
   const { t } = useTranslation();
   const fileInputRef = useRef(null);
   const [password, setPassword] = useState('');
   const [submittedPassword, setSubmittedPassword] = useState('');
-  const [shareFiles, setShareFiles] = useState([]);
+  const [shareFiles, setShareFiles] = useState(NO_FILES);
   const [bulkDeleteConfirming, setBulkDeleteConfirming] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [email, setEmail] = useState('');
@@ -83,25 +153,26 @@ export default function SharePage({ params }) {
   const noopSelect = useCallback(() => {}, []);
 
   // Use share hooks for state management
-  const shareState = useSharePage(token, shareResponse ? { ...shareResponse, files: shareFiles } : null);
-
-  // Fetch directory listing
-  const { data: directoryFiles = null } = useShareFiles(
-    token,
-    submittedPassword,
-    shareState.currentSubPath,
-    !!shareResponse && !shareResponse.requiresPassword && !!shareResponse.isDirectory && !needsEmail
+  const shareData = useMemo(
+    () => (shareResponse ? { ...shareResponse, files: shareFiles } : null),
+    [shareResponse, shareFiles],
   );
+  const shareState = useSharePage(token, shareData);
+  const { typeFilter } = shareState;
 
-  useEffect(() => {
-    if (directoryFiles) {
-      setShareFiles(directoryFiles);
-      return;
-    }
-    if (directoryFiles === null) {
-      setShareFiles([]);
-    }
-  }, [directoryFiles]);
+  // Fetch the folder's entries or, with a type filter on, every file of that
+  // type in the folder and its subfolders
+  const canList = !!shareResponse && !shareResponse.requiresPassword && !!shareResponse.isDirectory && !needsEmail;
+  const folderQuery = useShareFiles(token, submittedPassword, shareState.currentSubPath, canList && !typeFilter);
+  const typeQuery = useShareFilesByType(token, submittedPassword, shareState.currentSubPath, typeFilter, canList);
+  const listing = typeFilter ? typeQuery : folderQuery;
+  const listedFiles = (typeFilter ? typeQuery.data?.files : folderQuery.data) ?? NO_FILES;
+
+  // Layout effect: the new folder must never be painted with the previous
+  // one's files, nor as empty
+  useLayoutEffect(() => {
+    setShareFiles(listedFiles);
+  }, [listedFiles]);
 
   // Create operations hook
   const operations = useShareOperations({
@@ -109,6 +180,7 @@ export default function SharePage({ params }) {
     sharePassword: submittedPassword,
     currentSubPath: shareState.currentSubPath,
     setCurrentSubPath: shareState.setCurrentSubPath,
+    setTypeFilter: shareState.setTypeFilter,
     setPathHistory: shareState.setPathHistory,
     setHistoryIndex: shareState.setHistoryIndex,
     pathHistory: shareState.pathHistory,
@@ -155,27 +227,27 @@ export default function SharePage({ params }) {
   // Any selection auto-enters selection mode (mirrors the authenticated files view).
   const toggleSelection = useCallback((file, mods = {}) => {
     const { ctrl = false, shift = false } = mods;
-    const names = shareState.selectedFiles;
+    const ids = shareState.selectedFiles;
 
-    if (shift && lastSelectedRef.current && lastSelectedRef.current !== file.name) {
-      const fromIdx = selectableFiles.findIndex((f) => f.name === lastSelectedRef.current);
-      const toIdx = selectableFiles.findIndex((f) => f.name === file.name);
+    if (shift && lastSelectedRef.current && lastSelectedRef.current !== file.id) {
+      const fromIdx = selectableFiles.findIndex((f) => f.id === lastSelectedRef.current);
+      const toIdx = selectableFiles.findIndex((f) => f.id === file.id);
       if (fromIdx >= 0 && toIdx >= 0) {
         const [a, b] = fromIdx < toIdx ? [fromIdx, toIdx] : [toIdx, fromIdx];
-        const rangeNames = selectableFiles.slice(a, b + 1).map((f) => f.name);
-        const merged = Array.from(new Set([...names, ...rangeNames]));
+        const rangeIds = selectableFiles.slice(a, b + 1).map((f) => f.id);
+        const merged = Array.from(new Set([...ids, ...rangeIds]));
         shareState.setSelectedFiles(merged);
-        lastSelectedRef.current = file.name;
+        lastSelectedRef.current = file.id;
         if (merged.length > 0 && !shareState.selectionMode) shareState.setSelectionMode(true);
         return;
       }
     }
 
-    const next = names.includes(file.name)
-      ? names.filter((n) => n !== file.name)
-      : [...names, file.name];
+    const next = ids.includes(file.id)
+      ? ids.filter((id) => id !== file.id)
+      : [...ids, file.id];
     shareState.setSelectedFiles(next);
-    lastSelectedRef.current = next.includes(file.name) ? file.name : null;
+    lastSelectedRef.current = next.includes(file.id) ? file.id : null;
 
     if (next.length > 0 && !shareState.selectionMode) shareState.setSelectionMode(true);
     else if (next.length === 0 && shareState.selectionMode && ctrl) shareState.setSelectionMode(false);
@@ -185,19 +257,19 @@ export default function SharePage({ params }) {
     if (allSelected) {
       shareState.setSelectedFiles([]);
     } else {
-      shareState.setSelectedFiles(selectableFiles.map((f) => f.name));
+      shareState.setSelectedFiles(selectableFiles.map((f) => f.id));
     }
   }, [allSelected, selectableFiles, shareState]);
 
   const handleBulkDownload = useCallback(async () => {
-    const filesToDownload = selectableFiles.filter((f) => shareState.selectedFiles.includes(f.name));
+    const filesToDownload = selectableFiles.filter((f) => selectedFileSet.has(f.id));
     for (let i = 0; i < filesToDownload.length; i++) {
       await operations.handleDownload(filesToDownload[i]);
       if (i < filesToDownload.length - 1) await new Promise((r) => setTimeout(r, 300));
     }
     shareState.setSelectionMode(false);
     shareState.setSelectedFiles([]);
-  }, [selectableFiles, operations, shareState]);
+  }, [selectableFiles, selectedFileSet, operations, shareState]);
 
   const handleBulkDelete = useCallback(async () => {
     if (bulkDeleting) return;
@@ -205,13 +277,13 @@ export default function SharePage({ params }) {
     setBulkDeleteConfirming(false);
     let succeeded = 0;
     let failed = 0;
-    for (const name of shareState.selectedFiles) {
+    for (const file of selectableFiles.filter((f) => selectedFileSet.has(f.id))) {
       try {
         await deleteShareFileMutation.mutateAsync({
           token,
           sharePassword: submittedPassword,
-          fileName: name,
-          currentSubPath: shareState.currentSubPath,
+          fileName: file.name,
+          currentSubPath: fileDir(file, shareState.currentSubPath),
         });
         succeeded++;
       } catch {
@@ -223,7 +295,7 @@ export default function SharePage({ params }) {
     shareState.setSelectedFiles([]);
     if (failed === 0) shareState.addNotification('success', t('notify.deletedItems', { count: succeeded }));
     else shareState.addNotification('warning', t('notify.deletedSomeFailed', { succeeded, failed }));
-  }, [bulkDeleting, deleteShareFileMutation, token, submittedPassword, shareState, t]);
+  }, [bulkDeleting, deleteShareFileMutation, token, submittedPassword, selectableFiles, selectedFileSet, shareState, t]);
 
   const allowEditing = shareResponse?.allowEditing ?? false;
 
@@ -265,7 +337,7 @@ export default function SharePage({ params }) {
         e.preventDefault();
         if (!shareState.selectionMode) shareState.setSelectionMode(true);
         if (allSelected) shareState.setSelectedFiles([]);
-        else shareState.setSelectedFiles(selectableFiles.map((f) => f.name));
+        else shareState.setSelectedFiles(selectableFiles.map((f) => f.id));
         return;
       }
 
@@ -285,7 +357,7 @@ export default function SharePage({ params }) {
       if (!ctrl && !alt && !shift && e.key === 'F2') {
         if (!allowEditing) return;
         if (shareState.selectedFiles.length !== 1) return;
-        const file = selectableFiles.find((f) => f.name === shareState.selectedFiles[0]);
+        const file = selectableFiles.find((f) => f.id === shareState.selectedFiles[0]);
         if (!file) return;
         e.preventDefault();
         operations.initiateRename(file);
@@ -597,7 +669,7 @@ export default function SharePage({ params }) {
   }
 
   // Directory view
-  if (shareResponse?.isDirectory && directoryFiles) {
+  if (shareResponse?.isDirectory) {
     const breadcrumbItems = (shareState.currentSubPath || '').split('/').filter(Boolean);
 
     return (
@@ -857,6 +929,14 @@ export default function SharePage({ params }) {
           })}
         </div>
 
+        <TypeFilter value={typeFilter} onChange={shareState.setTypeFilter} />
+
+        {typeFilter && typeQuery.data?.truncated && (
+          <div style={{ padding: '8px 16px', fontSize: 12, color: 'var(--text-2)', background: 'var(--surface-2)', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
+            {t('sharePage.typeTruncated', { count: typeQuery.data.files.length })}
+          </div>
+        )}
+
         {/* Files area */}
         <div className="files-area" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>
           <div
@@ -872,8 +952,18 @@ export default function SharePage({ params }) {
               minHeight: 0,
             }}
           >
-            {(shareState.sortedFilteredFiles || []).length === 0 ? (
-              <EmptyState label={shareResponse.privateUploads && !shareState.currentSubPath ? t('sharePage.noUploadsYet') : t('sharePage.thisFolderEmpty')} />
+            {listing.isPending ? (
+              <LoadingPanel label={t('common.loading')} />
+            ) : listing.isError ? (
+              <EmptyState label={t('sharePage.loadFailed')} />
+            ) : (shareState.sortedFilteredFiles || []).length === 0 ? (
+              <EmptyState
+                label={
+                  typeFilter ? t('sharePage.noFilesOfType')
+                  : shareResponse.privateUploads && !shareState.currentSubPath ? t('sharePage.noUploadsYet')
+                  : t('sharePage.thisFolderEmpty')
+                }
+              />
             ) : (
               <Suspense fallback={<LoadingPanel />}>
                 <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -903,6 +993,7 @@ export default function SharePage({ params }) {
                   )}
                   {shareState.viewMode === 'grid' ? (
                     <ShareGrid
+                      key={typeFilter}
                       files={shareState.sortedFilteredFiles || []}
                       token={token}
                       submittedPassword={submittedPassword}
@@ -929,6 +1020,7 @@ export default function SharePage({ params }) {
                       onInitiateRename={operations.initiateRename}
                       onInitiateDelete={operations.initiateDelete}
                       onOpenMediaViewer={operations.openMediaViewer}
+                      onOpenLocation={typeFilter ? operations.openFileLocation : undefined}
                       formatFileSize={operations.formatFileSize}
                       selectionMode={shareState.selectionMode}
                       selectedFiles={selectedFileSet}
@@ -936,6 +1028,7 @@ export default function SharePage({ params }) {
                     />
                   ) : (
                     <ShareList
+                      key={typeFilter}
                       files={shareState.sortedFilteredFiles || []}
                       allowEditing={shareResponse.allowEditing}
                       deletingFile={shareState.deletingFile}
@@ -959,6 +1052,7 @@ export default function SharePage({ params }) {
                       onInitiateRename={operations.initiateRename}
                       onInitiateDelete={operations.initiateDelete}
                       onOpenMediaViewer={operations.openMediaViewer}
+                      onOpenLocation={typeFilter ? operations.openFileLocation : undefined}
                       formatFileSize={operations.formatFileSize}
                       selectionMode={shareState.selectionMode}
                       selectedFiles={selectedFileSet}
@@ -1012,6 +1106,16 @@ export default function SharePage({ params }) {
                 }
                 operations.closeContextMenu();
               }}
+              onOpenLocation={
+                typeFilter
+                  ? () => {
+                      if (shareState.selectedContextFile) {
+                        operations.openFileLocation(shareState.selectedContextFile);
+                      }
+                      operations.closeContextMenu();
+                    }
+                  : undefined
+              }
               onRename={
                 shareResponse.allowEditing
                   ? () => {

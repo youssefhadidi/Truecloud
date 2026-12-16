@@ -2,6 +2,15 @@
 
 import { useState, useEffect, useMemo, useCallback, useReducer } from 'react';
 import { useNotifications } from '@/contexts/NotificationsContext';
+import { isShareType } from '@/lib/shareTypes.mjs';
+
+/** Folder and type filter held in the page URL. */
+function readLocation() {
+  if (typeof window === 'undefined') return { path: '', type: '' };
+  const params = new URL(window.location.href).searchParams;
+  const type = params.get('type') || '';
+  return { path: params.get('path') || '', type: isShareType(type) ? type : '' };
+}
 
 // Action types for file operations reducer
 const FILE_OPS_ACTIONS = {
@@ -45,18 +54,14 @@ const fileOpsReducer = (state, action) => {
 export function useSharePage(token, shareData = null) {
   const { addNotification } = useNotifications();
 
-  // Get initial path from URL (only on first mount)
-  const [initialPath] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return new URL(window.location.href).searchParams.get('path') || '';
-    }
-    return '';
-  });
+  // Get initial path and type filter from URL (only on first mount)
+  const [initialLocation] = useState(readLocation);
 
   // Navigation state - grouped
   const [navigation, setNavigation] = useState({
-    currentSubPath: initialPath,
-    pathHistory: [initialPath],
+    currentSubPath: initialLocation.path,
+    typeFilter: initialLocation.type, // one of SHARE_TYPES, '' browses folders
+    pathHistory: [initialLocation.path],
     historyIndex: 0,
     isPopstateNavigation: false,
   });
@@ -110,6 +115,10 @@ export function useSharePage(token, shareData = null) {
   // Helper functions for grouped state updates (maintains backward compatibility)
   const setCurrentSubPath = useCallback((path) => {
     setNavigation((prev) => ({ ...prev, currentSubPath: path }));
+  }, []);
+
+  const setTypeFilter = useCallback((type) => {
+    setNavigation((prev) => ({ ...prev, typeFilter: type }));
   }, []);
 
   const setPathHistory = useCallback((history) => {
@@ -216,7 +225,7 @@ export function useSharePage(token, shareData = null) {
     }
   }, [preferences.sortBy]);
 
-  // Sync URL with currentSubPath (but not during browser back/forward)
+  // Sync URL with currentSubPath and typeFilter (but not during browser back/forward)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (navigation.isPopstateNavigation) {
@@ -224,36 +233,34 @@ export function useSharePage(token, shareData = null) {
       return;
     }
 
-    const url = new URL(window.location.href);
-    const currentUrlPath = url.searchParams.get('path') || '';
-
-    if (currentUrlPath !== navigation.currentSubPath) {
-      if (navigation.currentSubPath) {
-        url.searchParams.set('path', navigation.currentSubPath);
-      } else {
-        url.searchParams.delete('path');
-      }
+    const current = readLocation();
+    if (current.path !== navigation.currentSubPath || current.type !== navigation.typeFilter) {
+      const url = new URL(window.location.href);
+      if (navigation.currentSubPath) url.searchParams.set('path', navigation.currentSubPath);
+      else url.searchParams.delete('path');
+      if (navigation.typeFilter) url.searchParams.set('type', navigation.typeFilter);
+      else url.searchParams.delete('type');
       window.history.pushState({ path: navigation.currentSubPath }, '', url.toString());
     }
-  }, [navigation.currentSubPath, navigation.isPopstateNavigation]);
+  }, [navigation.currentSubPath, navigation.typeFilter, navigation.isPopstateNavigation]);
 
   // Handle browser back/forward buttons
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const handlePopstate = (event) => {
-      const newPath = event.state?.path ?? new URL(window.location.href).searchParams.get('path') ?? '';
-      setNavigation((prev) => ({ ...prev, isPopstateNavigation: true, currentSubPath: newPath }));
+    const handlePopstate = () => {
+      const { path, type } = readLocation();
+      setNavigation((prev) => ({ ...prev, isPopstateNavigation: true, currentSubPath: path, typeFilter: type }));
     };
 
     window.addEventListener('popstate', handlePopstate);
     return () => window.removeEventListener('popstate', handlePopstate);
   }, []);
 
-  // Reset selection on path change or when selection mode is off
+  // Reset selection on path or filter change, or when selection mode is off
   useEffect(() => {
     setSelectedFiles([]);
-  }, [navigation.currentSubPath]);
+  }, [navigation.currentSubPath, navigation.typeFilter]);
 
   useEffect(() => {
     if (!selection.selectionMode) {
@@ -332,6 +339,7 @@ export function useSharePage(token, shareData = null) {
 
     // Navigation state (backward compatible)
     currentSubPath: navigation.currentSubPath,
+    typeFilter: navigation.typeFilter,
     pathHistory: navigation.pathHistory,
     historyIndex: navigation.historyIndex,
 
@@ -376,6 +384,7 @@ export function useSharePage(token, shareData = null) {
 
     // Navigation setters
     setCurrentSubPath,
+    setTypeFilter,
     setPathHistory,
     setHistoryIndex,
 

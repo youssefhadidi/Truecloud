@@ -99,6 +99,7 @@ function ShareList({
   onInitiateRename,
   onInitiateDelete,
   onOpenMediaViewer,
+  onOpenLocation,
   formatFileSize,
   selectionMode,
   selectedFiles,
@@ -122,7 +123,7 @@ function ShareList({
 
   const handleTouchStart = useCallback((file) => {
     if (!isMobile) return;
-    longPressTimerRef.current = setTimeout(() => setShowingActionsFor(file.name), 500);
+    longPressTimerRef.current = setTimeout(() => setShowingActionsFor(file.id), 500);
   }, [isMobile]);
 
   const handleTouchEnd = useCallback(() => {
@@ -134,9 +135,9 @@ function ShareList({
   }, []);
 
   const shouldShowActions = useCallback(
-    (fileName) => {
-      if (deletingFile?.name || renamingFile?.name) return false;
-      return showingActionsFor === fileName;
+    (fileId) => {
+      if (deletingFile || renamingFile) return false;
+      return showingActionsFor === fileId;
     },
     [deletingFile, renamingFile, showingActionsFor],
   );
@@ -148,7 +149,7 @@ function ShareList({
     ({ index, key, style }) => {
       const file = files[index];
 
-      if (deletingFile?.name === file.name) {
+      if (deletingFile?.id === file.id) {
         return (
           <div
             key={key}
@@ -176,7 +177,7 @@ function ShareList({
         );
       }
 
-      if (renamingFile?.name === file.name) {
+      if (renamingFile?.id === file.id) {
         return (
           <div
             key={key}
@@ -218,7 +219,7 @@ function ShareList({
         );
       }
 
-      const isSelected = !!selectedFiles?.has(file.name);
+      const isSelected = !!selectedFiles?.has(file.id);
 
       return (
         <div
@@ -245,7 +246,7 @@ function ShareList({
             const shift = e.shiftKey;
             if (ctrl || shift) { e.preventDefault(); onToggleSelect?.(file, { ctrl, shift }); return; }
             if (selectionMode) { onToggleSelect?.(file); return; }
-            if (shouldShowActions(file.name)) return;
+            if (shouldShowActions(file.id)) return;
             onFileClick(file);
           }}
           onContextMenu={(e) => onContextMenu(e, file)}
@@ -275,7 +276,7 @@ function ShareList({
                 {isSelected && <FiCheck size={10} color="#fff" />}
               </div>
             )}
-            {processingFile === file.name ? (
+            {processingFile === file.id ? (
               <div
                 style={{
                   width: 18,
@@ -290,17 +291,45 @@ function ShareList({
             ) : (
               <ThumbBadge file={file} />
             )}
-            <span
-              className="tc-truncate"
-              style={{
-                fontSize: 13,
-                fontWeight: 600,
-                color: file.isDirectory ? 'var(--accent)' : 'var(--text)',
-              }}
-              title={file.name}
-            >
-              {file.name}
-            </span>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0 }}>
+              <span
+                className="tc-truncate"
+                style={{
+                  maxWidth: '100%',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: file.isDirectory ? 'var(--accent)' : 'var(--text)',
+                }}
+                title={file.name}
+              >
+                {file.name}
+              </span>
+              {file.dir && (
+                <button
+                  type="button"
+                  className="tc-truncate"
+                  onClick={(e) => {
+                    if (selectionMode || !onOpenLocation) return;
+                    e.stopPropagation();
+                    onOpenLocation(file);
+                  }}
+                  title={`${t('likedPage.openFolder')}: ${file.dir}`}
+                  style={{
+                    maxWidth: '100%',
+                    padding: 0,
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--text-3)',
+                    fontSize: 11,
+                    fontFamily: 'inherit',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {file.dir}
+                </button>
+              )}
+            </div>
           </div>
 
           {!isMobile && (
@@ -314,13 +343,13 @@ function ShareList({
             </div>
           )}
 
-          {!selectionMode && (!isMobile || shouldShowActions(file.name)) && (
+          {!selectionMode && (!isMobile || shouldShowActions(file.id)) && (
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 2, position: 'relative' }}>
               {isViewableFile(file) && (
                 <button
                   onClick={(e) => { e.stopPropagation(); setShowingActionsFor(null); onOpenMediaViewer(file); }}
                   title={t('menu.view')}
-                  disabled={processingFile === file.name}
+                  disabled={processingFile === file.id}
                   style={actionBtn({ color: 'var(--accent)' })}
                 >
                   {is3dFile(file.name) ? <FiBox size={15} />
@@ -336,28 +365,28 @@ function ShareList({
                 <button
                   onClick={(e) => { e.stopPropagation(); setShowingActionsFor(null); onInitiateRename(file); }}
                   title={t('common.rename')}
-                  disabled={processingFile === file.name}
+                  disabled={processingFile === file.id}
                   style={actionBtn({ color: 'var(--text-2)' })}
                 ><FiEdit size={15} /></button>
               )}
               <button
                 onClick={(e) => { e.stopPropagation(); setShowingActionsFor(null); onDownload(file); }}
                 title={t('common.download')}
-                disabled={processingFile === file.name}
+                disabled={processingFile === file.id}
                 style={actionBtn({ color: 'var(--text-2)' })}
               ><FiDownload size={15} /></button>
               {allowEditing && (
                 <button
                   onClick={(e) => { e.stopPropagation(); setShowingActionsFor(null); onInitiateDelete(file); }}
                   title={t('common.delete')}
-                  disabled={processingFile === file.name}
+                  disabled={processingFile === file.id}
                   style={actionBtn({ color: 'var(--danger)' })}
                 ><FiTrash2 size={15} /></button>
               )}
             </div>
           )}
 
-          {shouldShowActions(file.name) && isMobile && (
+          {shouldShowActions(file.id) && isMobile && (
             <div
               style={{ position: 'fixed', inset: 0, zIndex: 0 }}
               onClick={(e) => { e.stopPropagation(); setShowingActionsFor(null); }}
@@ -370,7 +399,7 @@ function ShareList({
     [
       files, deletingFile, renamingFile, newFileName, isMobile, allowEditing,
       selectionMode, selectedFiles, processingFile, shouldShowActions,
-      onFileClick, onOpenMediaViewer, onInitiateRename, setNewFileName, cancelRename, confirmRename,
+      onFileClick, onOpenMediaViewer, onOpenLocation, onInitiateRename, setNewFileName, cancelRename, confirmRename,
       onDownload, onInitiateDelete, cancelDelete, confirmDelete, onToggleSelect,
       formatFileSize, onContextMenu, handleTouchStart, handleTouchEnd, handleTouchMove,
     ],

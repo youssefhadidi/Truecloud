@@ -47,7 +47,8 @@ export const config = {
      * - favicon.ico
      * - s/ (public share routes - no auth required)
      * - vendor/ (static decoder libs the 3D viewer loads on share pages too)
+     * - the logo and app icons (shown on the login and share pages, signed out)
      */
-    '/((?!api|_next/static|_next/image|favicon.ico|s/|vendor/).*)',
+    '/((?!api|_next/static|_next/image|favicon.ico|s/|vendor/|(?:logo-128|icon-192|icon-512|apple-touch-icon)\\.png$).*)',
   ],
 };

@@ -52,6 +52,7 @@ export default function ContextMenu({
   file,
   currentPath = '',
   onNavigateToFolder,
+  onOpenLocation,
   onRename,
   onDownload,
   onView,
@@ -134,6 +135,7 @@ export default function ContextMenu({
           {onDownload && <MenuItem icon={FiDownload} label={t('common.download')} onClick={onDownload} />}
           {!inTrash && onRename && <MenuItem icon={FiEdit} label={t('common.rename')} onClick={onRename} />}
           {viewIcon && onView && <MenuItem icon={viewIcon} label={t('menu.view')} onClick={onView} accent />}
+          {onOpenLocation && <MenuItem icon={FiFolder} label={t('likedPage.openFolder')} onClick={onOpenLocation} />}
         </>
       )}
 

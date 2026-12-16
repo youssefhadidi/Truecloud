@@ -3,7 +3,7 @@
 import { useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { FiFolder, FiFile, FiImage, FiVideo, FiBox } from 'react-icons/fi';
-import { is3dFile, isImage, isVideo } from '@/lib/clientFileUtils';
+import { is3dFile, isImage, isVideo, fileDir } from '@/lib/clientFileUtils';
 import { useShareOrDownload } from '@/hooks/useShareOrDownload';
 import { useCreateShareFolder, useDeleteShareFile, useRenameShareFile, useMoveShareFiles, useUploadShareFile } from '@/lib/api/publicShares';
 import { useTranslation } from '@/components/LanguageProvider';
@@ -17,6 +17,7 @@ export function useShareOperations({
   sharePassword,
   currentSubPath,
   setCurrentSubPath,
+  setTypeFilter,
   setPathHistory,
   setHistoryIndex,
   pathHistory,
@@ -126,9 +127,9 @@ export function useShareOperations({
         return;
       }
 
-      setProcessingFile(deletingFile.name);
+      setProcessingFile(deletingFile.id);
       deleteFileMutation.mutate(
-        { token, sharePassword, fileName: deletingFile.name, currentSubPath },
+        { token, sharePassword, fileName: deletingFile.name, currentSubPath: fileDir(deletingFile, currentSubPath) },
         {
           onSuccess: () => {
             setDeletingFile(null);
@@ -182,9 +183,9 @@ export function useShareOperations({
         return;
       }
 
-      setProcessingFile(renamingFile.name);
+      setProcessingFile(renamingFile.id);
       renameFileMutation.mutate(
-        { token, sharePassword, oldName: renamingFile.name, newName: newFileName, currentSubPath },
+        { token, sharePassword, oldName: renamingFile.name, newName: newFileName, currentSubPath: fileDir(renamingFile, currentSubPath) },
         {
           onSuccess: () => {
             setRenamingFile(null);
@@ -304,7 +305,8 @@ export function useShareOperations({
       if (!file || !file.name) return;
 
       // Construct the path parameter: subdirectory/filename
-      const filePath = currentSubPath ? `${currentSubPath}/${file.name}` : file.name;
+      const dir = fileDir(file, currentSubPath);
+      const filePath = dir ? `${dir}/${file.name}` : file.name;
 
       const params = new URLSearchParams();
       params.append('path', filePath);
@@ -355,6 +357,19 @@ export function useShareOperations({
     [currentSubPath, pathHistory, historyIndex, setPathHistory, setHistoryIndex, setCurrentSubPath],
   );
 
+  // From a type-filtered list to the folder a file sits in
+  const openFileLocation = useCallback(
+    (file) => {
+      const newPath = fileDir(file, currentSubPath);
+      const newHistory = [...pathHistory.slice(0, historyIndex + 1), newPath];
+      setPathHistory(newHistory);
+      setHistoryIndex(newHistory.length - 1);
+      setCurrentSubPath(newPath);
+      setTypeFilter('');
+    },
+    [currentSubPath, pathHistory, historyIndex, setPathHistory, setHistoryIndex, setCurrentSubPath, setTypeFilter],
+  );
+
   // ============ Media Viewer ============
   const openMediaViewer = useCallback(
     (file) => {
@@ -378,7 +393,7 @@ export function useShareOperations({
     (direction) => {
       if (!viewerFile || viewableFiles.length === 0) return;
 
-      const currentIndex = viewableFiles.findIndex((f) => f.name === viewerFile.name);
+      const currentIndex = viewableFiles.findIndex((f) => f.id === viewerFile.id);
       let newIndex;
 
       if (direction === 'next') {
@@ -502,6 +517,7 @@ export function useShareOperations({
     navigateToSubFolder,
     navigateUp,
     navigateToBreadcrumb,
+    openFileLocation,
 
     // Media viewer
     openMediaViewer,
