@@ -11,6 +11,7 @@ import { hasRootAccess, checkPathAccess } from '@/lib/pathPermissions';
 import { safeDecodeURIComponent } from '@/lib/safeUriDecode';
 import { nodeToWebStream } from '@/lib/streamUtils';
 import { fileRangeResponse } from '@/lib/fileRangeResponse';
+import { userFileHeaders } from '@/lib/userFileHeaders.mjs';
 import { requireFolderUnlock } from '@/lib/folderLocks';
 import { logger } from '@/lib/logger';
 import { isCachePath, CACHE_PATH_ERROR } from '@/lib/cachePaths.mjs';
@@ -143,8 +144,7 @@ export async function GET(req, { params }) {
     }
 
     return fileRangeResponse(req, filePath, fileStats, {
-      'Content-Type': mimeType,
-      'Content-Disposition': `inline; filename="${encodeURIComponent(basename(fileName))}"; filename*=UTF-8''${encodeURIComponent(basename(fileName))}`,
+      ...userFileHeaders(mimeType, basename(fileName), { disposition: 'inline' }),
       'Cache-Control': cacheControl,
     });
   } catch (error) {

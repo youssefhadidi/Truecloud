@@ -13,6 +13,7 @@ import { lookup } from 'mime-types';
 import archiver from 'archiver';
 import { nodeToWebStream } from '@/lib/streamUtils';
 import { fileRangeResponse } from '@/lib/fileRangeResponse';
+import { userFileHeaders } from '@/lib/userFileHeaders.mjs';
 import { logger } from '@/lib/logger';
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './uploads';
@@ -142,8 +143,7 @@ export async function GET(req, { params }) {
     const mimeType = lookup(downloadName) || 'application/octet-stream';
 
     return fileRangeResponse(req, filePath, fileStats, {
-      'Content-Type': mimeType,
-      'Content-Disposition': `attachment; filename="${encodeURIComponent(basename(downloadName))}"; filename*=UTF-8''${encodeURIComponent(basename(downloadName))}`,
+      ...userFileHeaders(mimeType, basename(downloadName), { disposition: 'attachment' }),
       'Cache-Control': share.privateUploads ? 'private, no-store' : 'public, max-age=3600',
     });
   } catch (error) {

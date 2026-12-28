@@ -11,11 +11,13 @@ const execAsync = promisify(exec);
 // Only available on Linux systems
 const isLinux = process.platform === 'linux';
 
-// Minimum required versions for HEVC support
+// Minimum required versions for HEVC support. These decode untrusted uploads, so
+// they track upstream security fixes; keep vips equal to the version bundled in
+// @img/sharp-libvips (versions.json), since step 6 swaps ours in for it.
 const MIN_VERSIONS = {
-  libde265: '1.0.18',
-  libheif: '1.21.2',
-  vips: '8.17.3',
+  libde265: '1.1.3',
+  libheif: '1.23.7',
+  vips: '8.18.8',
 };
 
 /**
@@ -200,8 +202,8 @@ export async function POST(req) {
           logger.info(`Step 2/6: Building libde265 from source (current: ${de265Ver || 'not found'}, need >= ${MIN_VERSIONS.libde265})...`);
           await execAsync(
             `rm -rf ${de265Dir} && mkdir -p ${de265Dir} && cd ${de265Dir} && \
-            curl -fsSL --retry 3 https://github.com/strukturag/libde265/releases/download/v1.0.18/libde265-1.0.18.tar.gz -o libde265.tar.gz 2>&1 && \
-            tar xzf libde265.tar.gz 2>&1 && cd libde265-1.0.18 && \
+            curl -fsSL --retry 3 https://github.com/strukturag/libde265/releases/download/v1.1.3/libde265-1.1.3.tar.gz -o libde265.tar.gz 2>&1 && \
+            tar xzf libde265.tar.gz 2>&1 && cd libde265-1.1.3 && \
             mkdir build && cd build && \
             cmake -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_BUILD_TYPE=Release .. 2>&1 && \
             make -j$(nproc) 2>&1 && sudo make install 2>&1 && sudo ldconfig 2>&1`,
@@ -237,8 +239,8 @@ export async function POST(req) {
           );
           await execAsync(
             `rm -rf ${heifDir} && mkdir -p ${heifDir} && cd ${heifDir} && \
-            curl -fsSL --retry 3 https://github.com/strukturag/libheif/releases/download/v1.21.2/libheif-1.21.2.tar.gz -o libheif.tar.gz 2>&1 && \
-            tar xzf libheif.tar.gz 2>&1 && cd libheif-1.21.2 && \
+            curl -fsSL --retry 3 https://github.com/strukturag/libheif/releases/download/v1.23.7/libheif-1.23.7.tar.gz -o libheif.tar.gz 2>&1 && \
+            tar xzf libheif.tar.gz 2>&1 && cd libheif-1.23.7 && \
             mkdir build && cd build && \
             cmake -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_BUILD_TYPE=Release \
               -DWITH_EXAMPLES=OFF -DWITH_GDK_PIXBUF=OFF \
@@ -259,7 +261,7 @@ export async function POST(req) {
         const heifWasRebuilt = !(heifVer && versionSatisfies(heifVer, MIN_VERSIONS.libheif) && heifHasBuiltinDe265);
 
         // Step 4-5: Build libvips to match sharp's bundled version, with HEIF support
-        const VIPS_VERSION = '8.17.3';
+        const VIPS_VERSION = '8.18.8';
         const vipsDir = '/tmp/libvips-build';
         const vipsVer = await getPkgVersion('vips', buildEnv);
         let vipsHasHeif = false;
@@ -379,7 +381,7 @@ export async function POST(req) {
 
           // Detect what library filename sharp.node actually loads using ldd
           // (avoids matching wrong files from previous patch artifacts in ls output)
-          let fatLibName = 'libvips-cpp.so.8.17.3'; // fallback
+          let fatLibName = 'libvips-cpp.so.8.18.8'; // fallback
           try {
             const { stdout: sharpNodePath } = await execAsync(`find node_modules -path "*/@img/sharp-linux-x64/lib/sharp*.node" 2>/dev/null | head -1`, { cwd: projectDir });
             if (sharpNodePath.trim()) {
@@ -410,7 +412,7 @@ export async function POST(req) {
             // Loop order matters: each iteration's `cp -fL` overwrites the previous,
             // so directories with our custom-built libs MUST come last (otherwise an
             // OS-package libheif/libde265 in /usr/lib/${triplet} silently replaces
-            // our 1.21.2/1.0.18 with whatever the distro ships, e.g. 1.19.x on Debian 13).
+            // our 1.23.7/1.1.3 with whatever the distro ships, e.g. 1.19.x on Debian 13).
             await execAsync(
               `for dir in "/usr/lib/${triplet}" "${localLibDir}" "/usr/local/lib"; do \
                  cp -fL $dir/libheif.so* "${bundledLibDir}/" 2>/dev/null || true; \

@@ -32,7 +32,7 @@ export default function LoginPage() {
     try {
       const result = await signIn('credentials', { email, password, redirect: false });
       if (result?.error) {
-        setError(t('login.invalidCredentials'));
+        setError(t(result.code === 'too_many_attempts' ? 'login.tooManyAttempts' : 'login.invalidCredentials'));
       } else {
         await queryClient.invalidateQueries({ queryKey: ['session'] });
         router.push('/files/list');

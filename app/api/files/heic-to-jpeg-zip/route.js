@@ -75,7 +75,6 @@ export async function GET(req) {
       const srcPath = join(folderPath, fileName);
       const sharpStream = sharp(srcPath, {
         failOn: 'none',
-        failOnError: false,
         limitInputPixels: false,
       })
         .rotate()

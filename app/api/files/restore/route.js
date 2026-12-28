@@ -5,7 +5,7 @@ import { requireAuth } from '@/lib/authCheck';
 import { stat } from 'fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { logger } from '@/lib/logger';
-import { hasRootAccess, checkPathAccess } from '@/lib/pathPermissions';
+import { hasRootAccess, checkPathAccess, isTraversalFree } from '@/lib/pathPermissions';
 import { broadcastFileChange } from '@/lib/fileChangeBroadcast';
 import { requireFolderUnlock } from '@/lib/folderLocks';
 import { isCachePath, CACHE_PATH_ERROR } from '@/lib/cachePaths.mjs';
@@ -28,6 +28,9 @@ export async function POST(req) {
     if (!fileName) {
       logger.warn('POST /api/files/restore - Missing file name');
       return NextResponse.json({ error: 'File name required' }, { status: 400 });
+    }
+    if (!isTraversalFree(fileName)) {
+      return NextResponse.json({ error: 'Invalid file name' }, { status: 400 });
     }
 
     // Verify the file is in trash

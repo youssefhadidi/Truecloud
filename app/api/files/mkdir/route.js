@@ -5,7 +5,7 @@ import { requireAuth } from '@/lib/authCheck';
 import { mkdir } from 'fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { logger } from '@/lib/logger';
-import { hasRootAccess, checkPathAccess } from '@/lib/pathPermissions';
+import { hasRootAccess, checkPathAccess, isTraversalFree } from '@/lib/pathPermissions';
 import { broadcastFileChange } from '@/lib/fileChangeBroadcast';
 import { requireFolderUnlock } from '@/lib/folderLocks';
 import { isCachePath, CACHE_PATH_ERROR } from '@/lib/cachePaths.mjs';
@@ -27,6 +27,9 @@ export async function POST(req) {
     if (!name) {
       logger.warn('POST /api/files/mkdir - Missing folder name');
       return NextResponse.json({ error: 'Folder name required' }, { status: 400 });
+    }
+    if (!isTraversalFree(name)) {
+      return NextResponse.json({ error: 'Invalid folder name' }, { status: 400 });
     }
 
     // Check user permissions

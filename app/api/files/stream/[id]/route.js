@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 import { requireAuthNoActivity } from '@/lib/authCheck';
 import fs from 'fs';
 import { stat, access, lstat, realpath } from 'fs/promises';
-import { join, resolve, extname } from 'node:path';
+import { join, resolve, extname, basename } from 'node:path';
 import mime from 'mime-types';
 import { logger } from '@/lib/logger';
 import { safeDecodeURIComponent } from '@/lib/safeUriDecode';
@@ -13,6 +13,7 @@ import { isNativelyPlayable } from '@/lib/ffmpegUtils';
 import { getProbeInfo, peekProbeInfo } from '@/lib/probeCache';
 import { nodeToWebStream } from '@/lib/streamUtils';
 import { parseRangeHeader, buildValidators, evaluateConditional } from '@/lib/httpRange';
+import { userFileHeaders } from '@/lib/userFileHeaders.mjs';
 import { readComponentsConfig } from '@/lib/componentsConfig';
 import { readTranscodingConfig } from '@/lib/transcodingConfig';
 import { startHlsJob } from '@/lib/hlsManager';
@@ -280,7 +281,8 @@ export async function GET(req, { params }) {
     // picked up without the viewer having to hard-refresh. `private` because
     // these bytes are behind a per-user auth check and must not land in a
     // shared proxy cache.
-    const cacheHeaders = {
+    const fileHeaders = {
+      ...userFileHeaders(mimeType, basename(fullPath)),
       ETag: validators.etag,
       'Last-Modified': validators.lastModified,
       'Cache-Control': 'private, max-age=3600',
@@ -292,7 +294,7 @@ export async function GET(req, { params }) {
 
     const conditional = evaluateConditional(req, validators, !!parsedRange);
     if (conditional.notModified) {
-      return new NextResponse(null, { status: 304, headers: cacheHeaders });
+      return new NextResponse(null, { status: 304, headers: fileHeaders });
     }
     // If-Range didn't match: the file changed under the client, so give it the
     // whole current entity instead of a range spliced into a stale buffer.
@@ -313,10 +315,9 @@ export async function GET(req, { params }) {
       logger.debug('GET /api/files/stream - Streaming full file', { fileId, duration: `${duration}ms` });
       return new NextResponse(nodeToWebStream(fs.createReadStream(fullPath, { highWaterMark: STREAM_CHUNK_BYTES })), {
         headers: {
-          'Content-Type': mimeType,
           'Content-Length': fileSize.toString(),
           'Accept-Ranges': 'bytes',
-          ...cacheHeaders,
+          ...fileHeaders,
         },
       });
     }
@@ -339,8 +340,7 @@ export async function GET(req, { params }) {
         'Content-Range': `bytes ${start}-${end}/${fileSize}`,
         'Accept-Ranges': 'bytes',
         'Content-Length': chunkSize.toString(),
-        'Content-Type': mimeType,
-        ...cacheHeaders,
+        ...fileHeaders,
       },
     });
   } catch (error) {

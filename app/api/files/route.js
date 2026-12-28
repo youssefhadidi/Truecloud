@@ -7,7 +7,7 @@ import { existsSync } from 'fs';
 import { join, resolve, sep } from 'node:path';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/logger';
-import { hasRootAccess, checkPathAccess } from '@/lib/pathPermissions';
+import { hasRootAccess, checkPathAccess, isTraversalFree } from '@/lib/pathPermissions';
 import { getActiveDownloads, getWaitingDownloads } from '@/lib/torrentClient';
 import { broadcastFileChange } from '@/lib/fileChangeBroadcast';
 import { Semaphore } from '@/lib/semaphore.mjs';
@@ -323,6 +323,9 @@ export async function DELETE(req) {
       logger.warn('DELETE /api/files - Missing file name');
       return NextResponse.json({ error: 'File name required' }, { status: 400 });
     }
+    if (!isTraversalFree(fileName)) {
+      return NextResponse.json({ error: 'Invalid file name' }, { status: 400 });
+    }
 
     // Check if user has root access
     const isRoot = await hasRootAccess(session.user.id);
@@ -503,6 +506,9 @@ export async function PATCH(req) {
     if (!oldName || !newName) {
       logger.warn('PATCH /api/files - Missing old or new name');
       return NextResponse.json({ error: 'Old and new names required' }, { status: 400 });
+    }
+    if (!isTraversalFree(oldName) || !isTraversalFree(newName)) {
+      return NextResponse.json({ error: 'Invalid file name' }, { status: 400 });
     }
 
     // Check if user has root access

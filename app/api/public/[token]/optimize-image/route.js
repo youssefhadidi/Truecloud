@@ -6,12 +6,13 @@ import {
   readShareEmail, authorizePrivatePath, privateAccessErrorBody, shareInnerPath, isWithinShare,
 } from '@/lib/shareAuth';
 import { stat, readFile } from 'fs/promises';
-import { join, extname } from 'node:path';
+import { join, extname, basename } from 'node:path';
 import { lookup } from 'mime-types';
 import { IMAGE_EXTENSIONS } from '@/lib/extensions';
 import { getOptimizedImage } from '@/lib/optimizeImage';
 import { OPTIMIZE_MIN_BYTES } from '@/lib/imageVariants.mjs';
 import { buildValidators, evaluateConditional, mediaCacheControl } from '@/lib/httpRange';
+import { userFileHeaders } from '@/lib/userFileHeaders.mjs';
 import { isCachePath, CACHE_PATH_ERROR } from '@/lib/cachePaths.mjs';
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './uploads';
@@ -113,7 +114,7 @@ export async function GET(req, { params }) {
       const fileBuffer = await readFile(filePath);
       return new NextResponse(fileBuffer, {
         headers: {
-          'Content-Type': mimeType,
+          ...userFileHeaders(mimeType, basename(filePath)),
           'Content-Length': fileBuffer.length.toString(),
           ...cacheHeaders,
         },
@@ -133,7 +134,7 @@ export async function GET(req, { params }) {
     const failed = cache === 'ORIGINAL';
     return new NextResponse(buffer, {
       headers: {
-        'Content-Type': failed ? mimeType : 'image/webp',
+        ...userFileHeaders(failed ? mimeType : 'image/webp', basename(filePath)),
         'Content-Length': buffer.length.toString(),
         // Fallback bytes, not the variant this URL names — don't pin them.
         ...(failed ? { 'Cache-Control': 'no-store' } : cacheHeaders),

@@ -3,7 +3,7 @@
 import { NextResponse } from 'next/server';
 import { requireAuthNoActivity } from '@/lib/authCheck';
 import { stat, readFile } from 'fs/promises';
-import { join, extname } from 'node:path';
+import { join, extname, basename } from 'node:path';
 import { lookup } from 'mime-types';
 import { IMAGE_EXTENSIONS } from '@/lib/extensions';
 import { getOptimizedImage } from '@/lib/optimizeImage';
@@ -12,6 +12,7 @@ import { hasRootAccess, checkPathAccess } from '@/lib/pathPermissions';
 import { safeDecodeURIComponent } from '@/lib/safeUriDecode';
 import { requireFolderUnlock } from '@/lib/folderLocks';
 import { buildValidators, evaluateConditional, mediaCacheControl } from '@/lib/httpRange';
+import { userFileHeaders } from '@/lib/userFileHeaders.mjs';
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './uploads';
 
@@ -97,7 +98,7 @@ export async function GET(req, { params }) {
       const mimeType = lookup(fileName) || 'application/octet-stream';
       return new NextResponse(fileBuffer, {
         headers: {
-          'Content-Type': mimeType,
+          ...userFileHeaders(mimeType, basename(fileName)),
           'Content-Length': fileStats.size.toString(),
           ...cacheHeaders,
         },
@@ -115,7 +116,10 @@ export async function GET(req, { params }) {
     const failed = cache === 'ORIGINAL';
     return new NextResponse(buffer, {
       headers: {
-        'Content-Type': failed ? lookup(fileName) || 'application/octet-stream' : format === 'jpeg' ? 'image/jpeg' : 'image/webp',
+        ...userFileHeaders(
+          failed ? lookup(fileName) || 'application/octet-stream' : format === 'jpeg' ? 'image/jpeg' : 'image/webp',
+          basename(fileName),
+        ),
         'Content-Length': buffer.length.toString(),
         // A failed optimization serves the original instead; don't let the
         // browser pin that in place of the real variant.

@@ -3,7 +3,7 @@
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import { stat, access } from 'fs/promises';
-import { resolve, extname } from 'node:path';
+import { resolve, extname, basename } from 'node:path';
 import mime from 'mime-types';
 import { logger } from '@/lib/logger';
 import { resolveShareFile, sharePasswordFrom, sharePasswordSuffix } from '@/lib/shareFileAccess';
@@ -11,6 +11,7 @@ import { isNativelyPlayable } from '@/lib/ffmpegUtils';
 import { getProbeInfo, peekProbeInfo } from '@/lib/probeCache';
 import { nodeToWebStream } from '@/lib/streamUtils';
 import { parseRangeHeader, buildValidators, evaluateConditional } from '@/lib/httpRange';
+import { userFileHeaders } from '@/lib/userFileHeaders.mjs';
 import { readComponentsConfig } from '@/lib/componentsConfig';
 import { readTranscodingConfig } from '@/lib/transcodingConfig';
 import { startHlsJob } from '@/lib/hlsManager';
@@ -142,16 +143,19 @@ export async function GET(req, { params }) {
     // otherwise a full re-fetch). Private-uploads shares are per-visitor
     // (cookie-scoped), so those stay out of every cache.
     const validators = buildValidators(fileStats);
-    const cacheHeaders = share.privateUploads
-      ? { 'Cache-Control': 'private, no-store' }
-      : { ETag: validators.etag, 'Last-Modified': validators.lastModified, 'Cache-Control': 'private, max-age=3600' };
+    const fileHeaders = {
+      ...userFileHeaders(mimeType, basename(fullPath)),
+      ...(share.privateUploads
+        ? { 'Cache-Control': 'private, no-store' }
+        : { ETag: validators.etag, 'Last-Modified': validators.lastModified, 'Cache-Control': 'private, max-age=3600' }),
+    };
 
     let parsedRange = parseRangeHeader(req.headers.get('range'), fileSize);
 
     if (!share.privateUploads) {
       const conditional = evaluateConditional(req, validators, !!parsedRange);
       if (conditional.notModified) {
-        return new NextResponse(null, { status: 304, headers: cacheHeaders });
+        return new NextResponse(null, { status: 304, headers: fileHeaders });
       }
       if (conditional.ignoreRange) parsedRange = null;
     }
@@ -166,10 +170,9 @@ export async function GET(req, { params }) {
     if (!parsedRange) {
       return new NextResponse(nodeToWebStream(fs.createReadStream(fullPath, { highWaterMark: STREAM_CHUNK_BYTES })), {
         headers: {
-          'Content-Type': mimeType,
           'Content-Length': fileSize.toString(),
           'Accept-Ranges': 'bytes',
-          ...cacheHeaders,
+          ...fileHeaders,
         },
       });
     }
@@ -183,8 +186,7 @@ export async function GET(req, { params }) {
         'Content-Range': `bytes ${start}-${end}/${fileSize}`,
         'Accept-Ranges': 'bytes',
         'Content-Length': chunkSize.toString(),
-        'Content-Type': mimeType,
-        ...cacheHeaders,
+        ...fileHeaders,
       },
     });
   } catch (error) {

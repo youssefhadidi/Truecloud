@@ -6,7 +6,7 @@ import { join, resolve, sep } from 'node:path';
 import { existsSync } from 'fs';
 import { stat, rename } from 'fs/promises';
 import { logger } from '@/lib/logger';
-import { hasRootAccess, checkPathAccess } from '@/lib/pathPermissions';
+import { hasRootAccess, checkPathAccess, isTraversalFree } from '@/lib/pathPermissions';
 import { broadcastFileChange } from '@/lib/fileChangeBroadcast';
 import { requireFolderUnlock } from '@/lib/folderLocks';
 import { isCachePath, isProtectedFromWrite, CACHE_PATH_ERROR } from '@/lib/cachePaths.mjs';
@@ -16,7 +16,8 @@ const RESOLVED_UPLOAD_DIR = resolve(process.cwd(), UPLOAD_DIR) + sep;
 
 const sanitizeName = (name) => {
   if (typeof name !== 'string') return '';
-  return name.split(/[/\\]/).pop() || '';
+  const base = name.split(/[/\\]/).pop() || '';
+  return isTraversalFree(base) ? base : '';
 };
 
 export async function POST(req) {
